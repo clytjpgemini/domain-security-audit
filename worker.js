@@ -1,7 +1,7 @@
 // DomainCheck — Instant Domain, Email (SPF/DMARC/CAA/DNSSEC) & HTTP Security Header Grader + Live SVG Badges + x402 Bulk API
 // Zero-dependency Cloudflare Worker | Built by Hakimi (clytjpgemini)
 
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 const PAY_TO_EVM = "0x438491c605533C8C651664B567CDA0a2009b9ec0";
 const PAY_TO_SOL = "5gqTBUc5nJKyz4teYJASAwk9U2JFt56goHzYSY5jkJcS";
 const BASE_USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
@@ -17,14 +17,16 @@ const PAID_ROUTES = {
     amount: "10000", // $0.01 USDC
     priceUsd: "$0.01",
     description: "Combined DNS + Email (SPF/DMARC/CAA/DNSSEC) + HTTP Security Headers audit JSON with remediation snippets.",
-    inputSchema: { query: { domain: "cloudflare.com" } },
+    bazaarInput: { type: "http", method: "GET", queryParams: { domain: "cloudflare.com" } },
+    outputExample: { domain: "cloudflare.com", score: 100, grade: "A+", fixes: [] },
   },
   "/api/v1/bulk-audit": {
     method: "POST",
     amount: "20000", // $0.02 USDC
     priceUsd: "$0.02",
     description: "Parallel combined DNS + Email + HTTP security audit for up to 10 domains in a single request.",
-    inputSchema: { body: { domains: ["github.com", "cloudflare.com"] } },
+    bazaarInput: { type: "http", method: "POST", bodyType: "json", body: { domains: ["github.com", "cloudflare.com"] } },
+    outputExample: { count: 2, results: [] },
   },
 };
 
@@ -111,7 +113,16 @@ function buildPaymentRequired(requestUrl, routeKey) {
     extensions: {
       bazaar: {
         discoverable: true,
-        info: { input: { type: "http", method: meta.method, ...meta.inputSchema }, output: { type: "json" } },
+        info: { input: meta.bazaarInput, output: { type: "json", example: meta.outputExample } },
+        schema: {
+          $schema: "https://json-schema.org/draft/2020-12/schema",
+          type: "object",
+          properties: {
+            input: { type: "object", properties: { type: { const: "http" }, method: { enum: [meta.method], type: "string" } }, required: ["type", "method"] },
+            output: { type: "object", properties: { type: { const: "json" }, example: { type: "object" } } },
+          },
+          required: ["input"],
+        },
       },
     },
   };
@@ -497,7 +508,7 @@ export default {
           facilitator: FACILITATOR_URL,
           payTo: { base: PAY_TO_EVM, solana: PAY_TO_SOL },
           networks: [BASE_NETWORK, SOL_NETWORK],
-          endpoints: Object.entries(PAID_ROUTES).map(([p, r]) => ({ url: `${origin}${p}`, method: r.method, priceUsd: r.priceUsd, amountAtomicUsdc: r.amount, description: r.description, inputSchema: r.inputSchema })),
+          endpoints: Object.entries(PAID_ROUTES).map(([p, r]) => ({ url: `${origin}${p}`, method: r.method, priceUsd: r.priceUsd, amountAtomicUsdc: r.amount, description: r.description, input: r.bazaarInput })),
         });
       }
       if (path === "/llms.txt") {
