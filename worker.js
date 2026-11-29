@@ -93,7 +93,6 @@ function buildPaymentRequired(requestUrl, routeKey) {
         scheme: "exact",
         network: BASE_NETWORK,
         amount: meta.amount,
-        maxAmountRequired: meta.amount,
         asset: BASE_USDC,
         payTo: PAY_TO_EVM,
         maxTimeoutSeconds: 60,
@@ -103,7 +102,6 @@ function buildPaymentRequired(requestUrl, routeKey) {
         scheme: "exact",
         network: SOL_NETWORK,
         amount: meta.amount,
-        maxAmountRequired: meta.amount,
         asset: SOL_USDC,
         payTo: PAY_TO_SOL,
         maxTimeoutSeconds: 60,
@@ -143,11 +141,27 @@ async function verifyX402(request, routeKey) {
   } catch {
     return { ok: false, response: jsonResponse({ error: "Invalid base64 JSON in PAYMENT-SIGNATURE header" }, 400) };
   }
+  const x402Ver = paymentPayload.x402Version || 2;
   const net = paymentPayload?.accepted?.network || paymentPayload?.network || "";
-  const chosenReq =
+  const chosenV2 =
     paymentRequired.accepts.find((a) => a.network === net) ||
     (net === "solana" ? paymentRequired.accepts[1] : paymentRequired.accepts[0]);
-  const body = JSON.stringify({ x402Version: paymentPayload.x402Version || 2, paymentPayload, paymentRequirements: chosenReq });
+  const paymentRequirements =
+    x402Ver === 1
+      ? {
+          scheme: chosenV2.scheme,
+          network: chosenV2.network === BASE_NETWORK ? "base" : "solana",
+          maxAmountRequired: chosenV2.amount,
+          resource: request.url,
+          description: PAID_ROUTES[routeKey].description,
+          mimeType: "application/json",
+          payTo: chosenV2.payTo,
+          maxTimeoutSeconds: chosenV2.maxTimeoutSeconds,
+          asset: chosenV2.asset,
+          extra: chosenV2.extra,
+        }
+      : chosenV2;
+  const body = JSON.stringify({ x402Version: x402Ver, paymentPayload, paymentRequirements });
 
   const vRes = await fetch(`${FACILITATOR_URL}/verify`, { method: "POST", headers: { "Content-Type": "application/json" }, body });
   const vData = await vRes.json().catch(() => ({}));
