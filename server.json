@@ -1,0 +1,18 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.clytjpgemini/domain-security-audit",
+  "title": "DomainCheck \u2014 DNS, Email & HTTP Security Auditor",
+  "description": "Live 100-point SPF, DMARC, MX, CAA, DNSSEC and HTTP security headers auditor plus README badges.",
+  "version": "1.2.0",
+  "websiteUrl": "https://domaincheck.clytjpgemini.workers.dev/",
+  "repository": {
+    "url": "https://github.com/clytjpgemini/domain-security-audit",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://domaincheck.clytjpgemini.workers.dev/mcp"
+    }
+  ]
+}
