@@ -501,6 +501,70 @@ function renderHtml(origin, initialDomain = "") {
 </html>`;
 }
 
+const MCP_TOOLS = [
+  {
+    name: "domaincheck_audit",
+    description: "Run a live 100-point DNS, Email (SPF/DMARC/MX/CAA/DNSSEC) and HTTP Security Headers (HSTS/CSP/XFO/XCTO/Referrer-Policy) audit for any public domain.",
+    inputSchema: {
+      type: "object",
+      properties: { domain: { type: "string", description: "Public domain name, e.g. github.com" } },
+      required: ["domain"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "domaincheck_badge_markdown",
+    description: "Generate an embeddable live SVG security grade badge URL and Markdown snippet for any public domain.",
+    inputSchema: {
+      type: "object",
+      properties: { domain: { type: "string", description: "Public domain name, e.g. cloudflare.com" } },
+      required: ["domain"],
+      additionalProperties: false,
+    },
+  },
+];
+
+async function handleMcp(request, origin) {
+  let msg;
+  try {
+    msg = await request.json();
+  } catch {
+    return jsonResponse({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, 400);
+  }
+  const id = msg.id ?? null;
+  const method = msg.method || "";
+  if (method === "initialize") {
+    return jsonResponse({
+      jsonrpc: "2.0",
+      id,
+      result: { protocolVersion: "2025-03-26", capabilities: { tools: {} }, serverInfo: { name: "domain-security-audit", version: VERSION } },
+    });
+  }
+  if (method === "notifications/initialized" || method === "ping") {
+    return jsonResponse({ jsonrpc: "2.0", id, result: {} });
+  }
+  if (method === "tools/list") {
+    return jsonResponse({ jsonrpc: "2.0", id, result: { tools: MCP_TOOLS } });
+  }
+  if (method === "tools/call") {
+    const name = msg.params?.name;
+    const args = msg.params?.arguments || {};
+    let payload;
+    if (name === "domaincheck_audit") {
+      payload = await fullAudit(args.domain);
+    } else if (name === "domaincheck_badge_markdown") {
+      const dom = normalizeDomain(args.domain);
+      const badgeUrl = `${origin}/badge?domain=${encodeURIComponent(dom)}`;
+      const reportUrl = `${origin}/?domain=${encodeURIComponent(dom)}`;
+      payload = { domain: dom, badgeUrl, reportUrl, markdown: `[![DomainCheck](${badgeUrl})](${reportUrl})` };
+    } else {
+      return jsonResponse({ jsonrpc: "2.0", id, error: { code: -32601, message: `Unknown tool: ${name}` } }, 404);
+    }
+    return jsonResponse({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text: JSON.stringify(payload, null, 2) }] } });
+  }
+  return jsonResponse({ jsonrpc: "2.0", id, error: { code: -32601, message: `Method not found: ${method}` } }, 404);
+}
+
 export default {
   async fetch(request) {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders() });
@@ -517,6 +581,12 @@ export default {
       }
       if (path === "/health") {
         return jsonResponse({ status: "ok", service: "domaincheck", version: VERSION, timestamp: new Date().toISOString() });
+      }
+      if (path === "/mcp.json" || path === "/.well-known/mcp.json") {
+        return jsonResponse({ name: "domain-security-audit", version: VERSION, transport: "streamable-http", endpoint: `${origin}/mcp`, tools: MCP_TOOLS });
+      }
+      if (path === "/mcp" && request.method === "POST") {
+        return await handleMcp(request, origin);
       }
       if (path === "/.well-known/x402" || path === "/.well-known/x402.json") {
         return jsonResponse({
